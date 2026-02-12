@@ -46,6 +46,8 @@ public partial class App : Application
         services.AddSingleton<ISystemMemoryService, SystemMemoryService>();
         services.AddSingleton<IConfigService, ConfigService>();
         services.AddSingleton<IAutoCleanService, AutoCleanService>();
+        services.AddSingleton<IProcessManagementService, ProcessManagementService>();
+        services.AddSingleton<IGarbageCollectorService, GarbageCollectorService>();
 
         // ViewModels
         services.AddSingleton<MainViewModel>();

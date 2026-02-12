@@ -62,6 +62,16 @@ public static class NativeApi
 
     #endregion
 
+    #region Suspend / Resume
+
+    [DllImport("ntdll.dll", SetLastError = true)]
+    public static extern int NtSuspendProcess(IntPtr processHandle);
+
+    [DllImport("ntdll.dll", SetLastError = true)]
+    public static extern int NtResumeProcess(IntPtr processHandle);
+
+    #endregion
+
     #region Memory Information
 
     [DllImport("kernel32.dll", SetLastError = true)]

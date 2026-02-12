@@ -10,7 +10,8 @@ using RamManager.Services;
 namespace RamManager.ViewModels;
 
 /// <summary>
-/// ViewModel for the process list tab — displays processes, handles search/filter, trim operations.
+/// ViewModel for the process list tab — displays processes, handles search/filter, trim operations,
+/// process management (kill/priority/suspend/resume), and garbage collection.
 /// </summary>
 public partial class ProcessListViewModel : ObservableObject
 {
@@ -18,6 +19,8 @@ public partial class ProcessListViewModel : ObservableObject
     private readonly IRamCleanerService _ramCleaner;
     private readonly IConfigService _configService;
     private readonly IMemoryLimitService _memoryLimitService;
+    private readonly IProcessManagementService _processManagement;
+    private readonly IGarbageCollectorService _gcService;
 
     [ObservableProperty]
     private string _searchFilter = string.Empty;
@@ -28,6 +31,17 @@ public partial class ProcessListViewModel : ObservableObject
     [ObservableProperty]
     private ProcessInfo? _selectedProcess;
 
+    /// <summary>Priorities available in the combo box.</summary>
+    public ProcessPriorityClass[] AvailablePriorities { get; } = new[]
+    {
+        ProcessPriorityClass.Idle,
+        ProcessPriorityClass.BelowNormal,
+        ProcessPriorityClass.Normal,
+        ProcessPriorityClass.AboveNormal,
+        ProcessPriorityClass.High,
+        ProcessPriorityClass.RealTime,
+    };
+
     public ObservableCollection<ProcessInfo> Processes { get; } = new();
     public ICollectionView ProcessesView { get; }
 
@@ -35,12 +49,16 @@ public partial class ProcessListViewModel : ObservableObject
         IProcessMonitorService processMonitor,
         IRamCleanerService ramCleaner,
         IConfigService configService,
-        IMemoryLimitService memoryLimitService)
+        IMemoryLimitService memoryLimitService,
+        IProcessManagementService processManagement,
+        IGarbageCollectorService gcService)
     {
         _processMonitor = processMonitor;
         _ramCleaner = ramCleaner;
         _configService = configService;
         _memoryLimitService = memoryLimitService;
+        _processManagement = processManagement;
+        _gcService = gcService;
 
         ProcessesView = CollectionViewSource.GetDefaultView(Processes);
         ProcessesView.Filter = FilterProcess;
@@ -100,6 +118,11 @@ public partial class ProcessListViewModel : ObservableObject
                 fresh.MemoryLimitMB = limit.LimitMB;
             }
 
+            // Detect .NET processes and current priority
+            fresh.IsDotNet = _gcService.IsDotNetProcess(fresh.Pid);
+            var prio = _processManagement.GetPriority(fresh.Pid);
+            fresh.Priority = prio?.ToString() ?? "N/A";
+
             if (existingPids.TryGetValue(fresh.Pid, out var existing))
             {
                 // Update in-place to avoid flicker
@@ -113,6 +136,9 @@ public partial class ProcessListViewModel : ObservableObject
                 existing.IsWhitelisted = fresh.IsWhitelisted;
                 existing.IsBlacklisted = fresh.IsBlacklisted;
                 existing.IsAccessible = fresh.IsAccessible;
+                existing.IsDotNet = fresh.IsDotNet;
+                existing.Priority = fresh.Priority;
+                // Preserve IsSuspended — only changed by user actions
             }
             else
             {
@@ -225,5 +251,79 @@ public partial class ProcessListViewModel : ObservableObject
             SelectedProcess.IsWhitelisted = false;
             StatusMessage = $"Added '{SelectedProcess.Name}' to blacklist";
         }
+    }
+
+    // ─── Process Management Commands ──────────────────────────────
+
+    [RelayCommand]
+    private void KillProcess()
+    {
+        if (SelectedProcess == null) return;
+
+        var (success, msg) = _processManagement.KillProcess(SelectedProcess.Pid);
+        StatusMessage = msg;
+        if (success) RefreshProcesses();
+    }
+
+    [RelayCommand]
+    private void SetPriority(ProcessPriorityClass priority)
+    {
+        if (SelectedProcess == null) return;
+
+        var (success, msg) = _processManagement.SetPriority(SelectedProcess.Pid, priority);
+        StatusMessage = msg;
+        if (success)
+            SelectedProcess.Priority = priority.ToString();
+    }
+
+    [RelayCommand]
+    private void SuspendProcess()
+    {
+        if (SelectedProcess == null) return;
+
+        var (success, msg) = _processManagement.SuspendProcess(SelectedProcess.Pid);
+        StatusMessage = msg;
+        if (success)
+            SelectedProcess.IsSuspended = true;
+    }
+
+    [RelayCommand]
+    private void ResumeProcess()
+    {
+        if (SelectedProcess == null) return;
+
+        var (success, msg) = _processManagement.ResumeProcess(SelectedProcess.Pid);
+        StatusMessage = msg;
+        if (success)
+            SelectedProcess.IsSuspended = false;
+    }
+
+    // ─── Garbage Collection Commands ──────────────────────────────
+
+    [RelayCommand]
+    private void ForceGCSelected()
+    {
+        if (SelectedProcess == null || !SelectedProcess.IsAccessible) return;
+
+        var (success, msg) = _gcService.ForceGC(SelectedProcess.Pid);
+        StatusMessage = msg;
+        if (success) RefreshProcesses();
+    }
+
+    [RelayCommand]
+    private void ForceGCAll()
+    {
+        var pids = Processes
+            .Where(p => p.IsAccessible)
+            .Select(p => p.Pid)
+            .ToList();
+
+        var results = _gcService.ForceGCAll(pids);
+        int ok = results.Count(r => r.Success);
+        int fail = results.Count(r => !r.Success);
+
+        StatusMessage = $"GC triggered on {ok} process(es)" +
+                        (fail > 0 ? $" ({fail} failed)" : "");
+        RefreshProcesses();
     }
 }

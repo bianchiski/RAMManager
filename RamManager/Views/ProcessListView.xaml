@@ -5,17 +5,19 @@
 
     <UserControl.Resources>
         <converters:MemoryToColorConverter x:Key="MemoryToColorConverter"/>
+        <converters:BoolToYesNoConverter x:Key="BoolToYesNoConverter"/>
     </UserControl.Resources>
 
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- Toolbar -->
-        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="8">
+        <!-- Toolbar Row 1: Search + Memory actions -->
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="8,8,8,2">
             <TextBlock Text="Search:" VerticalAlignment="Center" Margin="0,0,6,0"/>
             <TextBox Text="{Binding SearchFilter, UpdateSourceTrigger=PropertyChanged}"
                      Width="200" Margin="0,0,12,0" VerticalContentAlignment="Center" Padding="4,2"/>
@@ -31,12 +33,47 @@
                     Padding="10,4" Margin="0,0,6,0" ToolTip="Protect selected process from auto-cleaning"/>
             <Button Content="⬛ Blacklist" Command="{Binding AddToBlacklistCommand}"
                     Padding="10,4" Margin="0,0,6,0"/>
-            <Button Content="Remove Whitelist" Command="{Binding RemoveFromWhitelistCommand}"
+            <Button Content="Remove WL" Command="{Binding RemoveFromWhitelistCommand}"
                     Padding="10,4"/>
         </StackPanel>
 
+        <!-- Toolbar Row 2: Process Management + GC -->
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="8,2,8,4">
+            <!-- Process Management -->
+            <Button Content="💀 Kill" Command="{Binding KillProcessCommand}"
+                    Padding="10,4" Margin="0,0,6,0" Foreground="DarkRed"
+                    ToolTip="Kill the selected process"/>
+            <Button Content="⏸ Suspend" Command="{Binding SuspendProcessCommand}"
+                    Padding="10,4" Margin="0,0,6,0"
+                    ToolTip="Suspend all threads of the selected process"/>
+            <Button Content="▶ Resume" Command="{Binding ResumeProcessCommand}"
+                    Padding="10,4" Margin="0,0,6,0"
+                    ToolTip="Resume a suspended process"/>
+
+            <Separator Style="{StaticResource {x:Static ToolBar.SeparatorStyleKey}}" Margin="6,2"/>
+
+            <!-- Priority -->
+            <TextBlock Text="Priority:" VerticalAlignment="Center" Margin="0,0,4,0"/>
+            <ComboBox x:Name="PriorityCombo"
+                      ItemsSource="{Binding AvailablePriorities}"
+                      Width="120" Margin="0,0,4,0" VerticalContentAlignment="Center"/>
+            <Button Content="Set" Padding="10,4" Margin="0,0,6,0"
+                    ToolTip="Set the priority of the selected process"
+                    Click="OnSetPriorityClick"/>
+
+            <Separator Style="{StaticResource {x:Static ToolBar.SeparatorStyleKey}}" Margin="6,2"/>
+
+            <!-- Garbage Collection -->
+            <Button Content="♻ Force GC" Command="{Binding ForceGCSelectedCommand}"
+                    Padding="10,4" Margin="0,0,6,0"
+                    ToolTip="Trigger GC on .NET process or aggressive trim on native"/>
+            <Button Content="♻ GC All" Command="{Binding ForceGCAllCommand}"
+                    Padding="10,4" Margin="0,0,6,0"
+                    ToolTip="Force GC / trim on all accessible processes"/>
+        </StackPanel>
+
         <!-- Process DataGrid -->
-        <DataGrid Grid.Row="1"
+        <DataGrid Grid.Row="2"
                   ItemsSource="{Binding ProcessesView}"
                   SelectedItem="{Binding SelectedProcess}"
                   AutoGenerateColumns="False"
@@ -64,6 +101,9 @@
                             <Setter Property="BorderBrush" Value="#2196F3"/>
                             <Setter Property="BorderThickness" Value="2,0,0,0"/>
                         </DataTrigger>
+                        <DataTrigger Binding="{Binding IsSuspended}" Value="True">
+                            <Setter Property="Background" Value="#FFFFCC"/>
+                        </DataTrigger>
                     </Style.Triggers>
                 </Style>
             </DataGrid.RowStyle>
@@ -71,25 +111,28 @@
             <DataGrid.Columns>
                 <DataGridTextColumn Header="PID" Binding="{Binding Pid}" Width="70"
                                     SortMemberPath="Pid"/>
-                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="200"
+                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="180"
                                     SortMemberPath="Name"/>
-                <DataGridTextColumn Header="Working Set (MB)" Binding="{Binding WorkingSetMB, StringFormat=F1}" Width="130"
+                <DataGridTextColumn Header="Working Set (MB)" Binding="{Binding WorkingSetMB, StringFormat=F1}" Width="120"
                                     SortMemberPath="WorkingSetMB" SortDirection="Descending"/>
-                <DataGridTextColumn Header="Private Bytes (MB)" Binding="{Binding PrivateBytesMB, StringFormat=F1}" Width="130"
+                <DataGridTextColumn Header="Private (MB)" Binding="{Binding PrivateBytesMB, StringFormat=F1}" Width="100"
                                     SortMemberPath="PrivateBytesMB"/>
-                <DataGridTextColumn Header="Virtual Memory (MB)" Binding="{Binding VirtualMemoryMB, StringFormat=F1}" Width="140"
-                                    SortMemberPath="VirtualMemoryMB"/>
-                <DataGridTextColumn Header="CPU %" Binding="{Binding CpuPercent, StringFormat=F1}" Width="70"
+                <DataGridTextColumn Header="CPU %" Binding="{Binding CpuPercent, StringFormat=F1}" Width="60"
                                     SortMemberPath="CpuPercent"/>
+                <DataGridTextColumn Header="Priority" Binding="{Binding Priority}" Width="90"
+                                    SortMemberPath="Priority"/>
+                <DataGridTextColumn Header=".NET" Binding="{Binding IsDotNet, Converter={StaticResource BoolToYesNoConverter}}" Width="50"/>
                 <DataGridTextColumn Header="Limit (MB)" Binding="{Binding MemoryLimitMB}" Width="80"
                                     SortMemberPath="MemoryLimitMB"/>
                 <DataGridCheckBoxColumn Header="WL" Binding="{Binding IsWhitelisted, Mode=OneWay}" Width="40"
+                                        IsReadOnly="True"/>
+                <DataGridCheckBoxColumn Header="Susp" Binding="{Binding IsSuspended, Mode=OneWay}" Width="50"
                                         IsReadOnly="True"/>
             </DataGrid.Columns>
         </DataGrid>
 
         <!-- Status Bar -->
-        <Border Grid.Row="2" Background="#E0E0E0" Padding="8,4">
+        <Border Grid.Row="3" Background="#E0E0E0" Padding="8,4">
             <TextBlock Text="{Binding StatusMessage}" FontSize="12"/>
         </Border>
     </Grid>

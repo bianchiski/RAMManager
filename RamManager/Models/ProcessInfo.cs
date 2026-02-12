@@ -42,4 +42,13 @@ public partial class ProcessInfo : ObservableObject
 
     [ObservableProperty]
     private bool _isAccessible = true;
+
+    [ObservableProperty]
+    private bool _isDotNet;
+
+    [ObservableProperty]
+    private bool _isSuspended;
+
+    [ObservableProperty]
+    private string _priority = "Normal";
 }
