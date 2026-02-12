@@ -1,0 +1,96 @@
+<UserControl x:Class="RamManager.Views.ProcessListView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:converters="clr-namespace:RamManager.Converters">
+
+    <UserControl.Resources>
+        <converters:MemoryToColorConverter x:Key="MemoryToColorConverter"/>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Toolbar -->
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="8">
+            <TextBlock Text="Search:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <TextBox Text="{Binding SearchFilter, UpdateSourceTrigger=PropertyChanged}"
+                     Width="200" Margin="0,0,12,0" VerticalContentAlignment="Center" Padding="4,2"/>
+
+            <Button Content="✂ Trim Selected" Command="{Binding TrimSelectedCommand}"
+                    Padding="10,4" Margin="0,0,6,0"/>
+            <Button Content="🧹 Clean All" Command="{Binding TrimAllCommand}"
+                    Padding="10,4" Margin="0,0,6,0"/>
+
+            <Separator Style="{StaticResource {x:Static ToolBar.SeparatorStyleKey}}" Margin="6,2"/>
+
+            <Button Content="⬜ Whitelist" Command="{Binding AddToWhitelistCommand}"
+                    Padding="10,4" Margin="0,0,6,0" ToolTip="Protect selected process from auto-cleaning"/>
+            <Button Content="⬛ Blacklist" Command="{Binding AddToBlacklistCommand}"
+                    Padding="10,4" Margin="0,0,6,0"/>
+            <Button Content="Remove Whitelist" Command="{Binding RemoveFromWhitelistCommand}"
+                    Padding="10,4"/>
+        </StackPanel>
+
+        <!-- Process DataGrid -->
+        <DataGrid Grid.Row="1"
+                  ItemsSource="{Binding ProcessesView}"
+                  SelectedItem="{Binding SelectedProcess}"
+                  AutoGenerateColumns="False"
+                  IsReadOnly="True"
+                  SelectionMode="Extended"
+                  CanUserSortColumns="True"
+                  GridLinesVisibility="Horizontal"
+                  AlternatingRowBackground="#F8F8F8"
+                  RowHeaderWidth="0"
+                  Margin="8,0,8,8"
+                  VirtualizingPanel.IsVirtualizing="True"
+                  VirtualizingPanel.VirtualizationMode="Recycling"
+                  EnableRowVirtualization="True">
+
+            <DataGrid.RowStyle>
+                <Style TargetType="DataGridRow">
+                    <Setter Property="Background"
+                            Value="{Binding WorkingSetMB, Converter={StaticResource MemoryToColorConverter}}"/>
+                    <Setter Property="Opacity" Value="1"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsAccessible}" Value="False">
+                            <Setter Property="Opacity" Value="0.5"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsWhitelisted}" Value="True">
+                            <Setter Property="BorderBrush" Value="#2196F3"/>
+                            <Setter Property="BorderThickness" Value="2,0,0,0"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </DataGrid.RowStyle>
+
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="PID" Binding="{Binding Pid}" Width="70"
+                                    SortMemberPath="Pid"/>
+                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="200"
+                                    SortMemberPath="Name"/>
+                <DataGridTextColumn Header="Working Set (MB)" Binding="{Binding WorkingSetMB, StringFormat=F1}" Width="130"
+                                    SortMemberPath="WorkingSetMB" SortDirection="Descending"/>
+                <DataGridTextColumn Header="Private Bytes (MB)" Binding="{Binding PrivateBytesMB, StringFormat=F1}" Width="130"
+                                    SortMemberPath="PrivateBytesMB"/>
+                <DataGridTextColumn Header="Virtual Memory (MB)" Binding="{Binding VirtualMemoryMB, StringFormat=F1}" Width="140"
+                                    SortMemberPath="VirtualMemoryMB"/>
+                <DataGridTextColumn Header="CPU %" Binding="{Binding CpuPercent, StringFormat=F1}" Width="70"
+                                    SortMemberPath="CpuPercent"/>
+                <DataGridTextColumn Header="Limit (MB)" Binding="{Binding MemoryLimitMB}" Width="80"
+                                    SortMemberPath="MemoryLimitMB"/>
+                <DataGridCheckBoxColumn Header="WL" Binding="{Binding IsWhitelisted, Mode=OneWay}" Width="40"
+                                        IsReadOnly="True"/>
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <!-- Status Bar -->
+        <Border Grid.Row="2" Background="#E0E0E0" Padding="8,4">
+            <TextBlock Text="{Binding StatusMessage}" FontSize="12"/>
+        </Border>
+    </Grid>
+</UserControl>
